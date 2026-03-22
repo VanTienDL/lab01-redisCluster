@@ -1,0 +1,39 @@
+version: '3.8'
+services:
+  redis-1: &redis-node
+    image: redis:7.0
+    container_name: redis-1
+    command: redis-server --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes
+    ports:
+      - "6371:6379"
+      - "16371:16379"
+  redis-2:
+    <<: *redis-node
+    container_name: redis-2
+    ports:
+      - "6372:6379"
+      - "16372:16379"
+  redis-3:
+    <<: *redis-node
+    container_name: redis-3
+    ports:
+      - "6373:6379"
+      - "16373:16379"
+  redis-4:
+    <<: *redis-node
+    container_name: redis-4
+    ports:
+      - "6374:6379"
+      - "16374:16379"
+  redis-5:
+    <<: *redis-node
+    container_name: redis-5
+    ports:
+      - "6375:6379"
+      - "16375:16379"
+  redis-6:
+    <<: *redis-node
+    container_name: redis-6
+    ports:
+      - "6376:6379"
+      - "16376:16379"

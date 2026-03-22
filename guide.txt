@@ -1,0 +1,8 @@
+docker compose up -d
+
+docker exec -it redis-1 redis-cli --cluster create \
+192.168.79.129:6371 192.168.79.129:6372 192.168.79.129:6373 \
+192.168.79.129:6374 192.168.79.129:6375 192.168.79.129:6376 \
+--cluster-replicas 1
+
+(Gõ yes khi nó hỏi để xác nhận phân chia Shard).
