@@ -6,3 +6,4 @@ docker exec -it redis-1 redis-cli --cluster create \
 --cluster-replicas 1
 
 (Gõ yes khi nó hỏi để xác nhận phân chia Shard).
+

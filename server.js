@@ -3,48 +3,68 @@ const Redis = require('ioredis');
 const app = express();
 const port = 3000;
 
-// Thay thế bằng IP máy ảo Ubuntu của bạn
-const UBUNTU_IP = '192.168.79.129'; 
+const UBUNTU_IP = '192.168.79.129';
 
 const cluster = new Redis.Cluster([
     { host: UBUNTU_IP, port: 6371 }
 ], {
-    // Ép ioredis luôn dùng IP Public của VM thay vì IP nội bộ Docker
-    natMapper: {
-        [`172.18.0.2:6379`]: { host: UBUNTU_IP, port: 6371 },
-        [`172.18.0.3:6379`]: { host: UBUNTU_IP, port: 6372 },
-        // ... (Tự động hóa bằng cách dùng dns hoặc cấu hình thủ công nếu lỗi kết nối)
+    // Thử bỏ natMapper vì Redis đang trả về IP 192.168.79.129 chuẩn rồi
+    redisOptions: {
+        connectTimeout: 5000,
     },
-    redisOptions: { showFriendlyErrorStack: true },
-    scaleReads: 'slave' // Cho phép đọc từ Slave
+    clusterRetryStrategy: (times) => Math.min(times * 100, 2000),
+    scaleReads: 'slave'
 });
 
+cluster.on('connect', () => console.log('✅ Đã kết nối tới Redis Cluster!'));
+cluster.on('ready', () => console.log('🚀 Cluster đã sẵn sàng nhận lệnh!')); // Đợi sự kiện này mới gọi API được
+cluster.on('error', (err) => console.error('❌ Lỗi Redis:', err.message));
+
+// Copy lại các hàm GET/SET cũ của bạn ở đây...
 // Hàm lấy thông tin chi tiết của Key
 async function getKeyInfo(key) {
-    const slot = cluster.calculateSlot(key);
-    // Lấy thông tin node đang chứa slot này
-    const nodes = cluster.nodes('master');
-    let targetNode = null;
-    
-    // Tìm master giữ slot
-    for(const node of nodes) {
-        const slots = await node.cluster('slots');
-        const isMasterOfSlot = slots.some(s => slot >= s[0] && slot <= s[1]);
-        if(isMasterOfSlot) {
-            targetNode = node.options;
-            break;
+    try {
+        console.log(`--- Đang lấy info cho key: ${key} ---`);
+        const slot = cluster.calculateSlot(key);
+        
+        // ioredis có sẵn danh sách các slots trong cluster.slots
+        // Cấu trúc: [ [start, end, [master_host, master_port, id], [slave_host, slave_port, id]], ... ]
+        const allSlots = cluster.slots;
+        let masterPort = 'Unknown';
+
+        for (const range of allSlots) {
+            if (slot >= range[0] && slot <= range[1]) {
+                // range[2] luôn là thông tin của Master cho dải slot đó
+                masterPort = range[2][1]; 
+                break;
+            }
         }
+
+        console.log(`Key: ${key} -> Slot: ${slot} -> Master Port: ${masterPort}`);
+        return { slot, master: masterPort };
+    } catch (error) {
+        console.error("Lỗi trong getKeyInfo:", error);
+        return { slot: 'error', master: 'error' };
     }
-    return { slot, master: targetNode.port };
 }
 
 app.get('/set', async (req, res) => {
-    const { key, value } = req.query;
-    await cluster.set(key, value);
-    const info = await getKeyInfo(key);
-    res.json({ message: "Ghi thành công", key, value, ...info, role: "MASTER" });
+    try {
+        const { key, value } = req.query;
+        console.log("Đang SET...");
+        await cluster.set(key, value);
+        console.log("SET xong, đang lấy info...");
+        const info = await getKeyInfo(key);
+        res.json({ message: "Ghi thành công", ...info });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
-
+app.get('/test-don-gian', async (req, res) => {
+    await cluster.set('test', '123');
+    const val = await cluster.get('test');
+    res.send(`Kết quả: ${val}`);
+});
 app.get('/get', async (req, res) => {
     const { key } = req.query;
     const value = await cluster.get(key);
@@ -60,5 +80,6 @@ app.get('/get', async (req, res) => {
         note: "Lệnh READ có thể đã chạy trên Slave của Port này nếu scaleReads='slave'"
     });
 });
+// (Giữ nguyên phần logic app.get('/set') và app.get('/get') phía trên)
 
-app.listen(port, () => console.log(`App listening at http://localhost:${port}`));
+app.listen(port, () => console.log(`🚀 App đang chạy tại http://localhost:${port}`));
